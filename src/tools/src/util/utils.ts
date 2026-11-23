@@ -469,15 +469,19 @@ export class Utility {
 
   private static compatVersionsProbe: Promise<string[] | undefined> | undefined = undefined;
 
-  static getStoredCompatVersion(): string {
+  private static getStoredCompatVersionValue(): unknown {
     if (!Utility.checkIsValid(Utility.getWorkspaceFolders())) {
-      return '';
+      return undefined;
     }
     const buildArgs = Utility.getCjpmBuildArgsContent(cjpmBuildArgExtname);
     if (!Utility.checkIsValid(buildArgs) || typeof buildArgs !== 'object') {
-      return '';
+      return undefined;
     }
-    const compatVersion = buildArgs[COMPAT_VERSION_FIELD];
+    return buildArgs[COMPAT_VERSION_FIELD];
+  }
+
+  static getStoredCompatVersion(): string {
+    const compatVersion = Utility.getStoredCompatVersionValue();
     return typeof compatVersion === 'string' ? compatVersion.trim() : '';
   }
 
@@ -529,10 +533,15 @@ export class Utility {
   }
 
   static async getCompatVersionForBuild(): Promise<{value: string; error: string}> {
-    const stored = Utility.getStoredCompatVersion();
-    if (stored === '') {
+    const storedValue = Utility.getStoredCompatVersionValue();
+    if (storedValue === undefined || storedValue === '') {
       return {value: '', error: ''};
     }
+    if (typeof storedValue !== 'string') {
+      return {value: '', error: `Invalid compatibility target SDK version '${JSON.stringify(storedValue)}': ` +
+        `the expected format is 'major.minor', e.g. '1.3'.`};
+    }
+    const stored = storedValue.trim();
     if (!isCompatVersionFormatValid(stored)) {
       return {value: '', error: `Invalid compatibility target SDK version '${stored}': ` +
         `the expected format is 'major.minor', e.g. '1.3'.`};
