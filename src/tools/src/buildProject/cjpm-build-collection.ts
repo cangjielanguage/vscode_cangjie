@@ -410,7 +410,12 @@ export class CjpmBuildCollection {
     const cjpmBuildArgs = Utility.getCjpmBuildArgsContent(cjpmBuildArgExtname);
     Object.keys(cjpmBuildArgs).forEach((arg) => {
       if (arg === 'alias' && cjpmBuildArgs[arg] !== '') {
-        nameArg += ` --name=${cjpmBuildArgs[arg]}`;
+        const aliasValue = CjpmBuildCollection.sanitizeArgValue('alias', cjpmBuildArgs[arg]);
+        if (Utility.checkIsValid(aliasValue)) {
+          nameArg += ` --name=${aliasValue}`;
+        } else {
+          CjpmBuildCollection.warnInvalidArg('alias');
+        }
       }
       if (arg === 'debug' && cjpmBuildArgs[arg] === true) {
         debugArg += ' -g';
@@ -428,25 +433,83 @@ export class CjpmBuildCollection {
     return cjpmRunCmd;
   }
 
+  private static readonly IDENTIFIER_PATTERN: RegExp = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+  private static readonly JOB_PATTERN: RegExp = /^\d+$/;
+  private static readonly CONDITION_TOKEN_PATTERN: RegExp = /^[A-Za-z0-9_-]+$/;
+  private static readonly FEATURE_PATTERN: RegExp = /^[A-Za-z0-9_,]+$/;
+  private static warnedInvalidArgs: Set<string> = new Set();
+
+  private static warnInvalidArg(arg: string): void {
+    if (!this.warnedInvalidArgs.has(arg)) {
+      this.warnedInvalidArgs.add(arg);
+      vscode.window.showWarningMessage(
+        `cjpm_build_args.json: value of "${arg}" was ignored (contains characters that are not allowed).`);
+    }
+  }
+
+  // Values from .vscode/cjpm_build_args.json (a workspace file, so attacker-controlled in
+  // cloned repositories) are spliced into a command string sent to the interactive terminal.
+  // Every field is therefore restricted to the exact shape cjpm accepts for it; anything
+  // else is dropped instead of passed to the shell.
+  private static sanitizeArgValue(arg: string, value: unknown): string | undefined {
+    if (typeof value !== 'string' || value.length === 0) {
+      return undefined;
+    }
+    switch (arg) {
+      case 'alias':
+      case 'cross':
+        return CjpmBuildCollection.IDENTIFIER_PATTERN.test(value) ? value : undefined;
+      case 'job':
+        return CjpmBuildCollection.JOB_PATTERN.test(value) ? value : undefined;
+      case 'condition':
+        return value.split(' ').every((token) => CjpmBuildCollection.CONDITION_TOKEN_PATTERN.test(token))
+          ? value : undefined;
+      case 'features':
+        return CjpmBuildCollection.FEATURE_PATTERN.test(value) ? value : undefined;
+      default:
+        return undefined;
+    }
+  }
+
   private getBuildArgs(): string {
     let buildArgs = '';
     const cjpmBuildArgs = Utility.getCjpmBuildArgsContent(cjpmBuildArgExtname);
     Object.keys(cjpmBuildArgs).forEach((arg) => {
       if ((arg === 'alias' || arg === 'cross') && cjpmBuildArgs[arg] !== '') {
-        buildArgs += ` ${cjpmBuildReplace[arg]} ${cjpmBuildArgs[arg]}`;
+        const safeValue = CjpmBuildCollection.sanitizeArgValue(arg, cjpmBuildArgs[arg]);
+        if (Utility.checkIsValid(safeValue)) {
+          buildArgs += ` ${cjpmBuildReplace[arg]} ${safeValue}`;
+        } else {
+          CjpmBuildCollection.warnInvalidArg(arg);
+        }
       }
       if (arg === 'job' && cjpmBuildArgs[arg] !== '') {
-        buildArgs += ` ${cjpmBuildReplace[arg]} ${cjpmBuildArgs[arg]}`;
+        const safeValue = CjpmBuildCollection.sanitizeArgValue(arg, cjpmBuildArgs[arg]);
+        if (Utility.checkIsValid(safeValue)) {
+          buildArgs += ` ${cjpmBuildReplace[arg]} ${safeValue}`;
+        } else {
+          CjpmBuildCollection.warnInvalidArg(arg);
+        }
       }
       if ((arg === 'condition') && cjpmBuildArgs[arg] !== '') {
-        let cndOptions = cjpmBuildArgs[arg].split(' ').join(cjpmBuildReplace[arg]);
-        buildArgs += `${cjpmBuildReplace[arg]}${cndOptions}`;
+        const safeValue = CjpmBuildCollection.sanitizeArgValue(arg, cjpmBuildArgs[arg]);
+        if (Utility.checkIsValid(safeValue)) {
+          const cndOptions = safeValue.split(' ').join(cjpmBuildReplace[arg]);
+          buildArgs += `${cjpmBuildReplace[arg]}${cndOptions}`;
+        } else {
+          CjpmBuildCollection.warnInvalidArg(arg);
+        }
       }
       if (typeof cjpmBuildArgs[arg] === 'boolean' && cjpmBuildArgs[arg]) {
         buildArgs += ` ${cjpmBuildReplace[arg]}`;
       }
       if (arg === 'features' && cjpmBuildArgs[arg] !== undefined && cjpmBuildArgs[arg] !== '') {
-        buildArgs += ` ${cjpmBuildReplace[arg]} ${cjpmBuildArgs[arg].replace(/\s+/g, '')}`;
+        const safeValue = CjpmBuildCollection.sanitizeArgValue(arg, cjpmBuildArgs[arg]);
+        if (Utility.checkIsValid(safeValue)) {
+          buildArgs += ` ${cjpmBuildReplace[arg]} ${safeValue.replace(/\s+/g, '')}`;
+        } else {
+          CjpmBuildCollection.warnInvalidArg(arg);
+        }
       }
     });
     return buildArgs;

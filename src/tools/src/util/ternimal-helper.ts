@@ -20,6 +20,13 @@ export class TerminalHelper {
   private static cangjieTerminal: Terminal;
 
   static async execCommand(cmd: string): Promise<void> {
+    // Workspace files (e.g. .vscode/cjpm_build_args.json) flow into this command; refuse to
+    // run it in workspaces the user has not trusted.
+    if (vscode.workspace.isTrusted === false) {
+      vscode.window.showWarningMessage(
+        'Command execution is restricted in untrusted workspaces. Trust this workspace and retry.');
+      return;
+    }
     this.clearCjPanels();
     let osSystem = Utility.getOsSystem();
     const customizedTerminal = vscode.workspace.getConfiguration('terminal.integrated.defaultProfile').get(osSystem);
