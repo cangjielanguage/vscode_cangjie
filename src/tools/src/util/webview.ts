@@ -12,7 +12,7 @@ import { Utility } from './utils';
 export abstract class Webview {
   panel: vscode.WebviewPanel = null;
 
-  newPanel(viewType: string, title: string): void {
+  newPanel(viewType: string, title: string, options: vscode.WebviewOptions = {}): void {
     if (Utility.checkIsValid(this.panel) && viewType !== 'cjcovhtml') {
       this.panel.reveal(vscode.ViewColumn.Beside, true);
       return;
@@ -23,6 +23,7 @@ export abstract class Webview {
     }, {
       enableScripts: true,
       retainContextWhenHidden: true,
+      ...options,
     });
     this.panel.onDidDispose(() => {
       this.panel = null;
