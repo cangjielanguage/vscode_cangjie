@@ -4,9 +4,13 @@
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <style>
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'nonce-{{nonce}}'; script-src 'nonce-{{nonce}}';" />
+    <style nonce="{{nonce}}">
         body {
             font-size: 14px;
+            margin: 0;
+            padding: 1px;
+            max-width: 600px;
         }
         data {
             max-width: 600px;
@@ -24,9 +28,9 @@
     </style>
 </head>
 
-<body style="margin: 0; padding: 1 !important; max-width: 600">
+<body>
     <div id="data"></div>
-    <script type="text/javascript" src="{{cjlint_js_uri}}"></script>
+    <script nonce="{{nonce}}" type="text/javascript" src="{{cjlint_js_uri}}"></script>
 </body>
 
 </html>
