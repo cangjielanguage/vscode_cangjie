@@ -1669,7 +1669,7 @@ export class Utility {
       package_option: {} as JSON,
       path_option: [],
     };
-    const targetsKey = Object.keys(targets);
+    const targetsKey = this.getActiveTargets(targets);
     for (let targetItem of targetsKey) {
       if (Object.prototype.hasOwnProperty.call(targets[targetItem], BIN_DEPENDENCIES)) {
         const curPkgRequires = this.getPackageRequires(targets[targetItem][BIN_DEPENDENCIES], workspacePath);
@@ -1682,9 +1682,40 @@ export class Utility {
     return pkgRequires;
   }
 
+  private static getActiveTargets(targets: unknown): string[] {
+    if (!Utility.checkIsValid(targets) || typeof targets !== 'object') {
+      return [];
+    }
+    const targetKeys = Object.keys(targets);
+    const selectedPlatforms = this.baseTargetFeatures
+      .filter(feature => feature.startsWith('os.'))
+      .map(feature => feature.substring('os.'.length));
+    if (selectedPlatforms.length === 0) {
+      return targetKeys;
+    }
+    const matchedTargets = targetKeys.filter(targetKey => {
+      const target = targets[targetKey];
+      if (!Utility.checkIsValid(target) || typeof target !== 'object') {
+        return false;
+      }
+      const compileOption = target['compile-option'];
+      if (typeof compileOption !== 'string') {
+        return false;
+      }
+      const match = compileOption.match(/(?:^|\s)--cfg\s+target_platform=([^\s"']+)/);
+      if (!match) {
+        return false;
+      }
+      const platform = match[1];
+      return selectedPlatforms.some(selected => selected === platform ||
+        (selected === 'ohos' && platform === 'hos'));
+    });
+    return matchedTargets.length > 0 ? matchedTargets : targetKeys;
+  }
+
   private static async getTargetsRequires(targets: unknown, modulePath: string, workspacePath: string): Promise<unknown> {
     let requires = {};
-    const targetsKey = Object.keys(targets);
+    const targetsKey = this.getActiveTargets(targets);
     for (let targetItem of targetsKey) {
       if (Object.prototype.hasOwnProperty.call(targets[targetItem], DEPENDENCIES)) {
         const moduleRequires = await Utility.getRequires(targets[targetItem][DEPENDENCIES], modulePath, workspacePath);
