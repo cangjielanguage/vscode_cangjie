@@ -367,8 +367,17 @@ export class ChangjieContext implements vscode.Disposable {
   }
 
   stopLspServer(): void {
-    if (this.client) {
-      this.client.dispose();
+    if (!this.client) {
+      return;
+    }
+    vscode.commands.executeCommand('cangjie.lsp.updateState', { state: State.Stopped });
+    ChangjieContext.isStopping = true;
+    try {
+      void Promise.resolve(this.client.dispose()).finally(() => {
+        ChangjieContext.isStopping = false;
+      });
+    } catch (_error) {
+      ChangjieContext.isStopping = false;
     }
   }
 

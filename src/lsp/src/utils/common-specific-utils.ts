@@ -161,9 +161,8 @@ export class CommonSpecificUtility {
     if (paths.length < 2) {
       return;
     }
-    const workspaceFolder = Utility.getWorkspaceFolders();
-    const astCachePath = path.resolve(workspaceFolder, '.cache', 'astdata').normalize();
-    if (!fs.existsSync(astCachePath)) {
+    const astCachePath = Utility.getSafeAstCachePath();
+    if (!astCachePath) {
       return;
     }
     const files = fs.readdirSync(astCachePath);
@@ -186,6 +185,9 @@ export class CommonSpecificUtility {
         }
         const filePath = path.join(astCachePath, file);
         try {
+          if (!fs.lstatSync(filePath).isFile()) {
+            continue;
+          }
           await fs.promises.unlink(filePath); 
         } catch (e) {
           continue;
