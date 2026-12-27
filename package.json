@@ -168,6 +168,7 @@
                     "Cangjie.CjpmInstall.Custom": {
                         "type": "string",
                         "default": "",
+                        "scope": "machine",
                         "description": "Custom the cjpm install option",
                         "order": 8
                     },

@@ -143,8 +143,15 @@ export class CjpmInstallCollection {
 
   private registerInstallWithCustonParameter(): void {
     this.context.subscriptions.push(vscode.commands.registerCommand('cangjie.install.customParameter', async () => {
-      const inputParameter: string = <string>vscode.workspace.getConfiguration('Cangjie.CjpmInstall').get('Custom');
-      TerminalHelper.execCommand(`${InstallArgsCollection.INSTALL_WITH_CUSTOM_PARAMETER} ${inputParameter}`);
+      const inputParameter: unknown = vscode.workspace.getConfiguration('Cangjie.CjpmInstall').get('Custom');
+      // This setting can be supplied by a workspace. Never forward shell operators,
+      // expansions or control characters to a terminal command.
+      if (typeof inputParameter !== 'string' || inputParameter.length === 0 || inputParameter.length > 1024 ||
+        !/^[A-Za-z0-9._/\\:=,+ -]+$/.test(inputParameter)) {
+        vscode.window.showWarningMessage('Invalid custom cjpm install options. Use only plain option names and values.');
+        return;
+      }
+      TerminalHelper.execCommand(`${InstallArgsCollection.INSTALL_WITH_CUSTOM_PARAMETER}${inputParameter}`);
     }));
   }
 

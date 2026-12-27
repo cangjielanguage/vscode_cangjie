@@ -26,6 +26,9 @@ import type {CustomTomlTypes} from '../util/toml/toml-types';
 import {stringify} from '../util/toml/toml-export';
 
 export class SettingsProvider extends ViewProvider {
+  protected get commandUrisEnabled(): boolean {
+    return true;
+  }
   static existWebView: boolean = false;
 
   private static instance?: SettingsProvider;

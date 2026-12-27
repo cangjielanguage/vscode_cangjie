@@ -64,6 +64,18 @@ class RequireTreeByUi {
 
   private didReceivedMessage(e: MessageEvent): void {
     const message: RequiresTreeMessage = e.data;
+    if (!message || message.command !== 'settedRequire' || !message.requireLibs ||
+      typeof message.requireLibs !== 'object' || Array.isArray(message.requireLibs) ||
+      !['all', ...this.requireCategory, PATH_OPTION, PACKAGE_OPTION].includes(message.requireType)) {
+      return;
+    }
+    try {
+      if (JSON.stringify(message.requireLibs).length > 1024 * 1024) {
+        return;
+      }
+    } catch (_error) {
+      return;
+    }
     switch (message.command) {
       case 'settedRequire': {
         if (message.uri !== null && message.uri !== undefined) {
@@ -136,13 +148,13 @@ class RequireTreeByUi {
       // require name
       let requireName = document.createElement('td');
       requireName.className = `${type}-field`;
-      requireName.innerHTML = name;
+      requireName.textContent = name;
       singleRequire.appendChild(requireName);
 
       if (typeof content?.[name] === 'string' && content[name] !== undefined && content[name] !== '') {
         let requireValue = document.createElement('td');
         requireValue.className = `${type}-field`;
-        requireValue.innerHTML = content[name];
+        requireValue.textContent = content[name];
         singleRequire.appendChild(requireValue);
       }
 
@@ -154,7 +166,7 @@ class RequireTreeByUi {
         for (let field of objNames) {
           let requireInner = document.createElement('td');
           requireInner.className = `${type}-field`;
-          requireInner.innerHTML = content[name][field] !== undefined ? content[name][field] : '';
+          requireInner.textContent = content[name][field] !== undefined ? String(content[name][field]) : '';
           singleRequire.appendChild(requireInner);
         }
       }
@@ -164,13 +176,11 @@ class RequireTreeByUi {
       delIcon.id = 'del_path_option';
       delIcon.className = 'delIcon';
       delIcon.textContent = '✖';
-      const tow = 2;
-      delIcon.addEventListener('click', (event) => {
-        const elementsArray = event['path'] || event.composedPath();
+      delIcon.addEventListener('click', () => {
         this.vsCodeApi.postMessage({
           command: 'delRequire',
           requireType: type,
-          requireName: elementsArray[tow].firstChild.innerHTML,
+          requireName: name,
         });
       });
       iconTd.appendChild(delIcon);

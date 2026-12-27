@@ -59,8 +59,9 @@ export class ViewProvider {
       this.title,
       column ?? vscode.ViewColumn.One,
       {
-        enableCommandUris: true,
+        enableCommandUris: this.commandUrisEnabled,
         enableScripts: true,
+        localResourceRoots: [vscode.Uri.file(path.join(this.context.extensionPath, 'media'))],
       }
     );
     this.existWebView = true;
@@ -103,6 +104,11 @@ export class ViewProvider {
     }
   }
 
+  // Only panels with trusted, static command links should opt in.
+  protected get commandUrisEnabled(): boolean {
+    return false;
+  }
+
   protected getHtml(htmlPath: string, jsPath: string, cssPath: string): string {
     let content: string | undefined;
 
@@ -120,17 +126,12 @@ export class ViewProvider {
     }
 
     content = content.replace(/{{nonce}}/g, this.getNonce());
+    content = content.replace(/{{csp_source}}/g, this.panel.webview.cspSource);
 
     return content;
   }
 
   protected getNonce(): string {
-    let nonce: string = '';
-    const possible: string = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
-    const securityCodeLength = 32;
-    for (let i: number = 0; i < securityCodeLength; i++) {
-      nonce += possible.charAt(Math.floor(crypto.randomBytes(1)[0] * possible.length));
-    }
-    return nonce;
+    return crypto.randomBytes(24).toString('base64');
   }
 }
