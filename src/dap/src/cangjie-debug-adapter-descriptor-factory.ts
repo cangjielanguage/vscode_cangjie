@@ -16,7 +16,6 @@ import {
   TaskScope
 } from 'vscode';
 import * as fs from 'fs';
-import * as child_process from 'child_process';
 import {
   debugType,
   delay100,
@@ -52,6 +51,7 @@ export class CangjieDebugAdapterDescriptorFactory implements vscode.DebugAdapter
   private currentWorkspacePath: string;
   private shellProcessId: number;
   private debuggeeTerminalProcessId: number;
+  private activeTerminalSession: {shellProcessId?: number; active: boolean};
 
   private readonly serverTerminateTimeMillis: number = 500;
 
@@ -66,6 +66,11 @@ export class CangjieDebugAdapterDescriptorFactory implements vscode.DebugAdapter
 
   public async sessionTerminated(): Promise<void> {
     CangjieReverseDebug.instance = null;
+    if (this.activeTerminalSession) {
+      this.activeTerminalSession.active = false;
+      this.activeTerminalSession.shellProcessId = undefined;
+    }
+    this.shellProcessId = undefined;
     if (this.currentServerExecution !== null) {
       vscode.commands.executeCommand('setContext', 'enableCangjieReverseDebug', false);
       this.currentServerExecution.terminate();
@@ -74,11 +79,12 @@ export class CangjieDebugAdapterDescriptorFactory implements vscode.DebugAdapter
       vscode.commands.executeCommand('setContext', 'enableCangjieReverseDebug', false);
       this.cjvmExecution.terminate();
     }
-    if (checkIsValid(this.debuggeeTerminalProcessId)) {
+    if (Number.isInteger(this.debuggeeTerminalProcessId) && this.debuggeeTerminalProcessId > 0) {
       const processId = this.debuggeeTerminalProcessId;
       this.debuggeeTerminalProcessId = undefined;
       await this.disposeTerminalByProcessId(processId);
     }
+    this.debuggeeTerminalProcessId = undefined;
   }
 
   private async disposeTerminalByProcessId(processId: number): Promise<void> {
@@ -96,6 +102,12 @@ export class CangjieDebugAdapterDescriptorFactory implements vscode.DebugAdapter
       this.currentWorkspacePath = session.workspaceFolder.uri.path;
     }
     await this.checkCurrentExecution();
+    if (this.activeTerminalSession) {
+      this.activeTerminalSession.active = false;
+      this.activeTerminalSession.shellProcessId = undefined;
+    }
+    this.shellProcessId = undefined;
+    this.debuggeeTerminalProcessId = undefined;
     const config = <CangjieDebugConfiguration>session.configuration;
     if (config === null) {
       throw new Error('debug configuration not found');
@@ -270,6 +282,14 @@ export class CangjieDebugAdapterDescriptorFactory implements vscode.DebugAdapter
 
   private async createDebugAdapter(port: number,
     config: CangjieDebugConfiguration): Promise<CangjieSocketDebugAdapter> {
+    if (this.activeTerminalSession) {
+      this.activeTerminalSession.active = false;
+      this.activeTerminalSession.shellProcessId = undefined;
+    }
+    const terminalSession: {shellProcessId?: number; active: boolean} = {active: true};
+    this.activeTerminalSession = terminalSession;
+    this.shellProcessId = undefined;
+    this.debuggeeTerminalProcessId = undefined;
     const debugAdapter = new CangjieSocketDebugAdapter(port, config);
     await debugAdapter.init();
     // terminate when step out of main method
@@ -299,14 +319,18 @@ export class CangjieDebugAdapterDescriptorFactory implements vscode.DebugAdapter
     debugAdapter.addMessageListener('request', 'disconnect', () => {
       const cachedExecution = this.currentServerExecution;
       const cangjieExecution = this.cjvmExecution;
+      const shellProcessId = terminalSession.shellProcessId;
       setTimeout(() => {
-        if (!config.vmMode && config.request === 'launch' && getOs() !== 'win' && checkIsValid(this.shellProcessId)) {
+        if (terminalSession.active && !config.vmMode && config.request === 'launch' && getOs() !== 'win' &&
+          Number.isInteger(shellProcessId) && shellProcessId > 0) {
           try {
-            child_process.execSync(`kill -9 ${this.shellProcessId}`, { stdio: 'ignore' });
+            process.kill(shellProcessId, 'SIGKILL');
           } catch (e) {
             // do nothing
           }
         }
+        terminalSession.active = false;
+        terminalSession.shellProcessId = undefined;
         if (cachedExecution) {
           cachedExecution.terminate();
         }
@@ -322,8 +346,12 @@ export class CangjieDebugAdapterDescriptorFactory implements vscode.DebugAdapter
     // get pid of the shell that started the debuggee
     debugAdapter.addMessageFilter('response', 'runInTerminal', msg => {
       const response = <DebugProtocol.RunInTerminalResponse>msg;
-      this.shellProcessId = response.body.shellProcessId;
-      this.debuggeeTerminalProcessId = response.body.shellProcessId;
+      const processId = response.body?.shellProcessId;
+      if (terminalSession.active && Number.isInteger(processId) && processId > 0) {
+        terminalSession.shellProcessId = processId;
+        this.shellProcessId = processId;
+        this.debuggeeTerminalProcessId = processId;
+      }
       return response;
     });
     // support debug in console.

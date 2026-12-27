@@ -50,7 +50,11 @@ export async function activate(context: vscode.ExtensionContext, outputChannel: 
   const debugServerAdaptorFactory = new CangjieDebugAdapterDescriptorFactory();
   context.subscriptions.push(vscode.debug.registerDebugAdapterDescriptorFactory(debugType, debugServerAdaptorFactory));
   context.subscriptions.push(
-    vscode.debug.onDidTerminateDebugSession(() => debugServerAdaptorFactory.sessionTerminated()));
+    vscode.debug.onDidTerminateDebugSession(session => {
+      if (session.type === debugType) {
+        debugServerAdaptorFactory.sessionTerminated();
+      }
+    }));
   context.subscriptions.push(vscode.commands.registerCommand(vSCodeCommands.launchJsonCompletionFinishedCallback,
     launchJsonCompletionFinishedCallback));
   context.subscriptions.push(

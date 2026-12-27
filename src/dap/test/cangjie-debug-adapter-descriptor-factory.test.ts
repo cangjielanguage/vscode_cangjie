@@ -25,9 +25,10 @@ jest.mock('fs', () => {
 
 jest.mock('../src/common-utils', () => {
   const actualUtils = jest.requireActual('../src/common-utils');
-  return {
-    ...actualUtils,
-    setExecPermission: jest.fn(),
+    return {
+      ...actualUtils,
+      getOs: jest.fn(actualUtils.getOs),
+      setExecPermission: jest.fn(),
     createDisposable: jest.fn().mockImplementation(() => {
       return {
         dispose: jest.fn(),
@@ -95,5 +96,79 @@ describe('test CangjieDebugAdapterDescriptorFactory', () => {
 
     expect(userTerminal.dispose).not.toHaveBeenCalled();
     expect(debuggeeTerminal.dispose).toHaveBeenCalledTimes(1);
+  });
+
+  test('later session disconnect never kills the previous session shell', async () => {
+    const init = jest.spyOn(CangjieSocketDebugAdapter.prototype, 'init').mockResolvedValue(undefined);
+    const getOs = jest.spyOn(utils, 'getOs').mockReturnValue('linux');
+    const kill = jest.spyOn(process, 'kill').mockImplementation(() => true);
+    jest.useFakeTimers();
+    try {
+      const factory = new CangjieDebugAdapterDescriptorFactory();
+      const config = {...cangjieConfig, vmMode: false, request: 'launch'};
+      const first = await (factory as any).createDebugAdapter(3101, config);
+      (first as any).preHandleMessage({type: 'response', command: 'runInTerminal', body: {shellProcessId: 424242}});
+      expect((factory as any).shellProcessId).toBe(424242);
+      await factory.sessionTerminated();
+      expect((factory as any).shellProcessId).toBeUndefined();
+
+      const second = await (factory as any).createDebugAdapter(3102, config);
+      (second as any).preHandleMessage({type: 'request', command: 'disconnect'});
+      jest.runOnlyPendingTimers();
+      expect(kill).not.toHaveBeenCalled();
+
+      const third = await (factory as any).createDebugAdapter(3105, config);
+      (third as any).preHandleMessage({type: 'response', command: 'runInTerminal', body: {shellProcessId: 424243}});
+      (third as any).preHandleMessage({type: 'request', command: 'disconnect'});
+      jest.runOnlyPendingTimers();
+      expect(kill).toHaveBeenCalledTimes(1);
+      expect(kill).toHaveBeenCalledWith(424243, 'SIGKILL');
+    } finally {
+      jest.useRealTimers();
+      kill.mockRestore();
+      getOs.mockRestore();
+      init.mockRestore();
+    }
+  });
+
+  test('invalid shell PID cannot be killed on disconnect', async () => {
+    const init = jest.spyOn(CangjieSocketDebugAdapter.prototype, 'init').mockResolvedValue(undefined);
+    const getOs = jest.spyOn(utils, 'getOs').mockReturnValue('linux');
+    const kill = jest.spyOn(process, 'kill').mockImplementation(() => true);
+    jest.useFakeTimers();
+    try {
+      const factory = new CangjieDebugAdapterDescriptorFactory();
+      const adapter = await (factory as any).createDebugAdapter(3103, {...cangjieConfig, vmMode: false, request: 'launch'});
+      (adapter as any).preHandleMessage({type: 'response', command: 'runInTerminal', body: {shellProcessId: -1}});
+      (adapter as any).preHandleMessage({type: 'request', command: 'disconnect'});
+      jest.runOnlyPendingTimers();
+      expect(kill).not.toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+      kill.mockRestore();
+      getOs.mockRestore();
+      init.mockRestore();
+    }
+  });
+
+  test('terminating a session cancels its pending disconnect kill', async () => {
+    const init = jest.spyOn(CangjieSocketDebugAdapter.prototype, 'init').mockResolvedValue(undefined);
+    const getOs = jest.spyOn(utils, 'getOs').mockReturnValue('linux');
+    const kill = jest.spyOn(process, 'kill').mockImplementation(() => true);
+    jest.useFakeTimers();
+    try {
+      const factory = new CangjieDebugAdapterDescriptorFactory();
+      const adapter = await (factory as any).createDebugAdapter(3104, {...cangjieConfig, vmMode: false, request: 'launch'});
+      (adapter as any).preHandleMessage({type: 'response', command: 'runInTerminal', body: {shellProcessId: 424244}});
+      (adapter as any).preHandleMessage({type: 'request', command: 'disconnect'});
+      await factory.sessionTerminated();
+      jest.runOnlyPendingTimers();
+      expect(kill).not.toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+      kill.mockRestore();
+      getOs.mockRestore();
+      init.mockRestore();
+    }
   });
 });
