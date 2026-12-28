@@ -1519,9 +1519,8 @@ export class Utility {
   }
 
   static async removeAstData(): Promise<void> {
-    const workspaceFolder = Utility.getWorkspaceFolders();
-    const astCachePath = path.resolve(workspaceFolder, '.cache', 'astdata').normalize();
-    if (!fs.existsSync(astCachePath)) {
+    const astCachePath = Utility.getSafeAstCachePath();
+    if (!astCachePath) {
       return;
     }
     const files = fs.readdirSync(astCachePath);
@@ -1531,10 +1530,39 @@ export class Utility {
     for (const file of files) {
       const filePath = path.join(astCachePath, file);
       try {
+        if (!fs.lstatSync(filePath).isFile()) {
+          continue;
+        }
         await fs.promises.unlink(filePath);
       } catch (e) {
         continue;
       }
+    }
+  }
+
+  static getSafeAstCachePath(): string | undefined {
+    const workspaceFolder = Utility.getWorkspaceFolders();
+    if (!workspaceFolder) {
+      return undefined;
+    }
+    const cachePath = path.resolve(workspaceFolder, '.cache');
+    const astCachePath = path.join(cachePath, 'astdata');
+    if (!fs.existsSync(astCachePath)) {
+      return undefined;
+    }
+    try {
+      if (fs.lstatSync(cachePath).isSymbolicLink() || fs.lstatSync(astCachePath).isSymbolicLink()) {
+        return undefined;
+      }
+      const workspaceRealPath = fs.realpathSync(workspaceFolder);
+      const astCacheRealPath = fs.realpathSync(astCachePath);
+      const relative = path.relative(workspaceRealPath, astCacheRealPath);
+      if (relative === '' || relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
+        return undefined;
+      }
+      return astCacheRealPath;
+    } catch (_error) {
+      return undefined;
     }
   }
 
