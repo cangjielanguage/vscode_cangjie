@@ -21,6 +21,7 @@ import type {CustomTomlTypes} from './toml/toml-types';
 import {parse} from './toml/toml-export';
 import { PickItemStruct } from '../buildProject/multi-step-select';
 import {expandWorkspacePlaceholders} from './sdk-path-utils';
+import {readWorkspaceFile, workspaceFileExists, writeWorkspaceFile} from './safe-workspace-file';
 
 export class Utility {
   static isCreatedProject: boolean = false;
@@ -400,32 +401,24 @@ export class Utility {
     if (!Utility.isCangjieProject() || !Utility.checkIsValid(Utility.getWorkspaceFolders())) {
       return;
     }
-    const vsSettingPath = path.join(Utility.getWorkspaceFolders(), '.vscode');
-    if (!fs.existsSync(vsSettingPath)) {
-      fs.mkdirSync(vsSettingPath);
-    }
+    const root = Utility.getWorkspaceFolders();
     const buildArgs = Utility.checkIsValid(buildArg) ? buildArg : cjpmBuildArgs;
-    const cjpmBuildArgsPath = path.join(Utility.getWorkspaceFolders(), '/.vscode/cjpm_build_args.json');
-    if (!Utility.checkIsValid(buildArg) && fs.existsSync(cjpmBuildArgsPath)) {
-      // Upgrade an existing configuration without losing the values selected by the user:
-      // only fill the fields that are newly introduced by this extension version.
-      const existingArgs = Utility.getCjpmBuildArgsContent(cjpmBuildArgExtname) as unknown as Record<string, unknown>;
-      if (Utility.checkIsValid(existingArgs) && typeof existingArgs === 'object' &&
-        !Object.keys(cjpmBuildArgs).every((key) => Object.prototype.hasOwnProperty.call(existingArgs, key))) {
-        try {
-          fs.writeFileSync(cjpmBuildArgsPath, JSON.stringify({...cjpmBuildArgs, ...existingArgs}, null, '\t'));
-        } catch (error) {
-          OutputHelper.appendLine(error);
-        }
-        return;
-      }
-    }
-    if (fs.existsSync(cjpmBuildArgsPath) &&
-      Object.keys(Utility.getCjpmBuildArgsContent(cjpmBuildArgExtname)).length === Object.keys(buildArgs).length) {
-      return;
-    }
+    const cjpmBuildArgsPath = path.join(root, '.vscode', 'cjpm_build_args.json');
     try {
-      fs.writeFileSync(cjpmBuildArgsPath, JSON.stringify(buildArgs, null, '\t'));
+      if (workspaceFileExists(root, cjpmBuildArgsPath, true)) {
+        const existingArgs = Utility.getCjpmBuildArgsContent(cjpmBuildArgExtname) as unknown as Record<string, unknown>;
+        if (!Utility.checkIsValid(buildArg) && existingArgs && typeof existingArgs === 'object' &&
+          !Array.isArray(existingArgs) &&
+          !Object.keys(cjpmBuildArgs).every(key => Object.prototype.hasOwnProperty.call(existingArgs, key))) {
+          // Preserve user-selected values when adding defaults introduced by a newer version.
+          writeWorkspaceFile(root, cjpmBuildArgsPath, JSON.stringify({...cjpmBuildArgs, ...existingArgs}, null, '\t'));
+          return;
+        }
+        if (existingArgs && typeof existingArgs === 'object' && Object.keys(existingArgs).length === Object.keys(buildArgs).length) {
+          return;
+        }
+      }
+      writeWorkspaceFile(root, cjpmBuildArgsPath, JSON.stringify(buildArgs, null, '\t'));
     } catch (error) {
       OutputHelper.appendLine(error);
     }
@@ -447,13 +440,25 @@ export class Utility {
     if (filePath !== cjpmBuildArgExtname) {
       return undefined;
     }
-    const jsonPath = path.join(Utility.getWorkspaceFolders(), filePath);
-    if (!fs.existsSync(jsonPath)) {
-      Utility.gencjpmBuildArgsJSON();
+    const root = Utility.getWorkspaceFolders();
+    if (!root) {
       return cjpmBuildArgs;
     }
-    const curCjpmBuildArgs = fs.readFileSync(jsonPath, 'utf8');
-    return curCjpmBuildArgs === '' ? '' : JSON.parse(curCjpmBuildArgs);
+    const jsonPath = path.join(root, filePath);
+    try {
+      if (!workspaceFileExists(root, jsonPath)) {
+        Utility.gencjpmBuildArgsJSON();
+        return cjpmBuildArgs;
+      }
+      const content = JSON.parse(readWorkspaceFile(root, jsonPath));
+      if (content !== null && typeof content === 'object' && !Array.isArray(content)) {
+        return content;
+      }
+      OutputHelper.appendLine(`Invalid cjpm build arguments: ${jsonPath}`);
+    } catch (error) {
+      OutputHelper.appendLine(error);
+    }
+    return cjpmBuildArgs;
   }
 
   // Compatibility target versions accepted by the current toolchain; undefined when the list can not be read.

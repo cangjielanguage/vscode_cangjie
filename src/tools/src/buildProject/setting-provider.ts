@@ -24,6 +24,7 @@ import { COMPAT_VERSION_FIELD } from '../util/compat-version';
 import * as path from 'path';
 import type {CustomTomlTypes} from '../util/toml/toml-types';
 import {stringify} from '../util/toml/toml-export';
+import {writeWorkspaceFile} from '../util/safe-workspace-file';
 
 export class SettingsProvider extends ViewProvider {
   protected get commandUrisEnabled(): boolean {
@@ -206,7 +207,11 @@ export class SettingsProvider extends ViewProvider {
     }
     try {
       const writePath = path.join(targetRootPath, targetPath);
-      fs.writeFileSync(writePath, contentStr);
+      if (targetPath === this.cjpmbuildPath) {
+        writeWorkspaceFile(targetRootPath, writePath, contentStr);
+      } else {
+        fs.writeFileSync(writePath, contentStr);
+      }
     } catch (e) {
       OutputHelper.appendLine(e);
     }

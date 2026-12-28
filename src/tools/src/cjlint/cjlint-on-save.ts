@@ -13,6 +13,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { CJLINT_CONFIG_NAME, CJLINT_WAIT_TIME } from '../util/constant-num';
 import { OutputHelper } from '../util/output-helper';
+import { createWorkspaceFileIfMissing } from '../util/safe-workspace-file';
 
 export class CjlintOnSave {
   static inOnSave: boolean = false;
@@ -71,11 +72,14 @@ export class CjlintOnSave {
 
   static mkdirCjlintIgnoreCfg(): void {
     const isCodeCheckOnSave = vscode.workspace.getConfiguration('Cangjie').get('CodeCheckOnSave');
-    const cjlintExcludePath = path.join(Utility.getCjRootProjectPath(), CJLINT_CONFIG_NAME);
-    if (typeof isCodeCheckOnSave === 'boolean' && isCodeCheckOnSave === true && fs.existsSync(cjlintExcludePath) ===
-      false) {
+    if (isCodeCheckOnSave === true) {
       try {
-        fs.writeFileSync(cjlintExcludePath, '');
+        const root = Utility.getWorkspaceFolders();
+        if (!root) {
+          return;
+        }
+        const cjlintExcludePath = path.join(Utility.getCjRootProjectPath(), CJLINT_CONFIG_NAME);
+        createWorkspaceFileIfMissing(root, cjlintExcludePath);
       } catch (error) {
         OutputHelper.appendLine(error);
       }
