@@ -274,32 +274,32 @@ export class Utility {
     }
 
     if (fs.existsSync(buildPath)) {
-      let cmd = `xcopy  "${buildPath.toString()}"  "${lspBuildPath.toString()}" /E /I /H`;
       try {
-        childProcess.execSync(cmd);
+        childProcess.execFileSync('xcopy', [buildPath.toString(), lspBuildPath.toString(), '/E', '/I', '/H']);
       } catch (e) {
         // ignore err
       }
     }
     // add requirelib path
     let orginPaths = this.requirePath.split(';');
+    if (orginPaths.some(orginPath => orginPath !== '')) {
+      filesEnvPath = this.newRequirePath;
+      // add sourse dll/so
+      filesEnvPath = Utility.addPath(lspBuildPath, filesEnvPath);
+      filesEnvPath = filesEnvPath.substring(0, filesEnvPath.length - 1);
+    }
     for (let orginPath of orginPaths) {
-      if (orginPath === '') {
+      if (orginPath === '' || !fs.existsSync(orginPath)) {
         continue;
       }
       orginPath = path.normalize(orginPath);
       const curBaseName = path.basename(orginPath);
       const aimPath = path.join(lspBuildPath.toString(), curBaseName);
-      let cmd = `xcopy  "${orginPath}"  "${aimPath}" /E /I /H`;
       try {
-        childProcess.execSync(cmd);
+        childProcess.execFileSync('xcopy', [orginPath, aimPath, '/E', '/I', '/H']);
       } catch (e) {
         // ignore err
       }
-      filesEnvPath = this.newRequirePath;
-      // add sourse dll/so
-      filesEnvPath = Utility.addPath(lspBuildPath, filesEnvPath);
-      filesEnvPath = filesEnvPath.substring(0, filesEnvPath.length - 1);
     }
     const envMap: Map<string, string> = await Utility.getScriptEnv();
     if (envMap.get('CANGJIE_HOME') === undefined) {
