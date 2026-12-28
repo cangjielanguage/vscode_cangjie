@@ -10,6 +10,7 @@ import * as vscode from 'vscode';
 import * as path from 'path';
 import * as fs from 'fs';
 import * as cp from 'child_process';
+import * as crypto from 'crypto';
 import { Utility } from '../util/utils';
 import { OutputHelper } from '../util/output-helper';
 import { Webview } from '../util/webview';
@@ -51,20 +52,36 @@ export class CjlintWebview extends Webview {
   }
 
   static goFileLocation(fileName: string, line: number, column: number): void {
-    if (fs.existsSync(fileName)) {
-      vscode.workspace.openTextDocument(fileName).then(document => {
-        vscode.window.showTextDocument(document, 1, false).then(editor => {
-          let docComment = editor.document;
-          let start = docComment.lineAt(line).range.start.character;
-          let end = docComment.lineAt(line).range.end.character;
-          let range = new vscode.Range(line, start, line, end);
-          editor.revealRange(range, 1);
-          editor.selection = new vscode.Selection(new vscode.Position(line, column), new vscode.Position(line, column));
-        });
-      });
-    } else {
-      OutputHelper.appendLine(`${fileName} not found`);
+    if (typeof fileName !== 'string' || !Number.isInteger(line) || !Number.isInteger(column) ||
+      line < 0 || column < 0 || !fs.existsSync(fileName) || !fs.statSync(fileName).isFile()) {
+      OutputHelper.appendLine('Invalid code check location');
+      return;
     }
+    const realFile = fs.realpathSync(fileName);
+    const isInWorkspace = (vscode.workspace.workspaceFolders ?? []).some(folder => {
+      const root = fs.realpathSync(folder.uri.fsPath);
+      const relative = path.relative(root, realFile);
+      return relative !== '' && relative !== '..' && !relative.startsWith(`..${path.sep}`) &&
+        !path.isAbsolute(relative);
+    });
+    if (!isInWorkspace) {
+      OutputHelper.appendLine(`${fileName} is outside the workspace`);
+      return;
+    }
+    vscode.workspace.openTextDocument(realFile).then(document => {
+      if (line >= document.lineCount || column > document.lineAt(line).range.end.character) {
+        OutputHelper.appendLine('Invalid code check location');
+        return;
+      }
+      vscode.window.showTextDocument(document, 1, false).then(editor => {
+        let docComment = editor.document;
+        let start = docComment.lineAt(line).range.start.character;
+        let end = docComment.lineAt(line).range.end.character;
+        let range = new vscode.Range(line, start, line, end);
+        editor.revealRange(range, 1);
+        editor.selection = new vscode.Selection(new vscode.Position(line, column), new vscode.Position(line, column));
+      });
+    });
   }
 
   dispose(): void {
@@ -128,15 +145,20 @@ export class CjlintWebview extends Webview {
   }
 
   generateWebview(resultJson: unknown, isDiagnostic: boolean): void {
-    super.newPanel('cjlintWebview', 'codecheck');
+    const mediaRoot = vscode.Uri.file(path.join(this._context.extensionPath, 'media'));
+    super.newPanel('cjlintWebview', 'codecheck', { localResourceRoots: [mediaRoot] });
     this.panel.webview.onDidReceiveMessage(message => {
+      if (!message || typeof message !== 'object' || message.command !== 'openFile') {
+        OutputHelper.appendLine('Invalid code check webview message');
+        return;
+      }
       CjlintWebview.goFileLocation(message.fileName, message.line - 1, message.column - 1);
     });
+    this.resultPage();
     let json = JSON.stringify(resultJson, ['description', 'file', 'line', 'column', 'endLine', 'endColumn', 'defectLevel', 'defectType']);
     // keep escape symbol consistent
     json = json.replace(/\\/g, '\\\\');
     this.panel.webview.postMessage(JSON.parse(json));
-    this.resultPage();
     if (!isDiagnostic) {
       OutputHelper.appendLine('cjlint check completed\n');
     }
@@ -153,7 +175,9 @@ export class CjlintWebview extends Webview {
     const cjlintJsUri: vscode.Uri = this.panel.webview.asWebviewUri(
       vscode.Uri.file(path.join(extensionPath, 'media', 'CjlintResult.js'))
     );
+    const nonce = crypto.randomBytes(16).toString('hex');
     html = html.replace(/{{cjlint_js_uri}}/g, cjlintJsUri.toString());
+    html = html.replace(/{{nonce}}/g, nonce);
     return html;
   }
 }

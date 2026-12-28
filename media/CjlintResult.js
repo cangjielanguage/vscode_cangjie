@@ -27,12 +27,12 @@ function createTab(json) {
   for (let key in json[0]) {
     let th = document.createElement("th");
     th.className = "th";
-    th.innerHTML = key;
+    th.textContent = key;
     if (key === 'column') {
-      th.innerHTML = 'startColumn';
+      th.textContent = 'startColumn';
     }
     if (key === 'line') {
-      th.innerHTML = 'startLine';
+      th.textContent = 'startLine';
     }
     tr.appendChild(th);
   }
@@ -49,20 +49,22 @@ function createTab(json) {
         if (navigator.userAgent.match(/windows/i)) {
           str = str.replace(/\\\\/g, '/');
         }
-        a.innerHTML = str.substr(str.lastIndexOf('/')).replace('/', '');
-        a.href = "javascript:void(0)";
+        a.textContent = str.substr(str.lastIndexOf('/')).replace('/', '');
+        a.href = "#";
         a.id = i;
         td.appendChild(a);
         a.addEventListener("click", function (e) {
+          e.preventDefault();
           let key = e.currentTarget.attributes.id.value;
           vscode.postMessage({
+            command: 'openFile',
             fileName: json[key]['file'],
             column: json[key]['column'],
             line: json[key]['line']
           });
         });
       } else {
-        td.innerHTML = json[i][key];
+        td.textContent = String(json[i][key] ?? '');
       }
       tr.appendChild(td);
     }
